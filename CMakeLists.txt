@@ -84,6 +84,11 @@ if(DBANK_BUILD_PLUGIN)
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
 
+    # Standalone braucht Audio-Geräte (ALSA unter Linux)
+    if("Standalone" IN_LIST DBANK_FORMATS)
+        target_link_libraries(DistortionBank PRIVATE juce::juce_audio_utils)
+    endif()
+
     if(DBANK_BUILD_TESTS)
         # Integrationstest: Processor + Editor ohne Host
         add_executable(dbank_plugin_tests tests/PluginTests.cpp)
