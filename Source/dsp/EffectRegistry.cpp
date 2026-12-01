@@ -2,7 +2,7 @@
 #include "effects/Clip.h"
 #include "effects/Colour.h"
 #include "effects/Experimental.h"
-#include "effects/FilterDynamics.h"
+#include "effects/Filter.h"
 #include "effects/LoFi.h"
 #include "effects/Motion.h"
 #include "effects/Shape.h"
@@ -109,11 +109,6 @@ namespace
         // 7. Filter
         r.push_back (make<DriveFilter> ("drivefilter", "Drive Filter",       C::Filter, { "Cutoff", "Resonance", "LP>BP>HP" }, { 0.6f, 0.4f, 0.0f }));
         r.push_back (make<Emphasis>    ("emphasis",    "Emphasis EQ",        C::Filter, { "Low Cut", "High Cut", "Tilt" }, { 0.0f, 0.0f, 0.5f }));
-
-        // 8. Dynamik
-        r.push_back (make<Compressor>      ("compressor", "Compressor",      C::Dynamics, { "Amount", "Speed", "Makeup" }, { 0.4f, 0.5f, 0.1f }));
-        r.push_back (make<TransientShaper> ("transient",  "Transient Shaper",C::Dynamics, { "Attack", "Sustain", "Speed" }, { 0.6f, 0.5f, 0.5f }));
-        r.push_back (make<NoiseGate>       ("noisegate",  "Noise Gate",      C::Dynamics, { "Threshold", "Release", "Range" }, { 0.3f, 0.4f, 1.0f }));
 
         return r;
     }

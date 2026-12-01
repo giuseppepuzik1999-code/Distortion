@@ -41,8 +41,7 @@ enum class Category
     LoFi,         // Digital & Lo-Fi
     Experimental, // Spezial
     Motion,       // Modulation & Bewegung
-    Filter,       // Filter & Tonformung
-    Dynamics      // Dynamik
+    Filter        // Filter & Tonformung
 };
 
 inline const char* categoryName (Category c)
@@ -56,7 +55,6 @@ inline const char* categoryName (Category c)
         case Category::Experimental: return "Experimentell";
         case Category::Motion:       return "Motion";
         case Category::Filter:       return "Filter";
-        case Category::Dynamics:     return "Dynamik";
         case Category::None:         break;
     }
     return "";

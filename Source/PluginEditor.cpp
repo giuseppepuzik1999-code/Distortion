@@ -20,6 +20,9 @@ LookAndFeel::LookAndFeel()
     setColour (juce::PopupMenu::highlightedBackgroundColourId, accent.withAlpha (0.8f));
     setColour (juce::PopupMenu::headerTextColourId, accent);
     setColour (juce::ToggleButton::textColourId, text);
+    setColour (juce::TextButton::buttonColourId, panelLight);
+    setColour (juce::TextButton::textColourOffId, text);
+    setColour (juce::TextButton::textColourOnId, juce::Colours::black);
 }
 
 void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider& s)
@@ -63,6 +66,21 @@ void LookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bo
     g.setColour (on ? juce::Colours::black : text);
     g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
     g.drawText (b.getButtonText(), r, juce::Justification::centred);
+}
+
+void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& bg, bool highlighted, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+    auto c = bg;
+    if (down) c = c.darker (0.2f);
+    else if (highlighted) c = c.brighter (0.12f);
+    g.setColour (c);
+    g.fillRoundedRectangle (r, 5.0f);
+}
+
+juce::Font LookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)
+{
+    return juce::FontOptions (juce::jmin (15.0f, (float) buttonHeight * 0.55f), juce::Font::bold);
 }
 
 juce::Label* LookAndFeel::createSliderTextBox (juce::Slider& s)
@@ -161,7 +179,14 @@ void CrossoverView::paint (juce::Graphics& g)
 
         g.setColour (b == selectedBand ? col : text.withAlpha (0.7f));
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawText ("Band " + juce::String (b + 1), area.reduced (8.0f, 6.0f).removeFromTop (16.0f), juce::Justification::left, true);
+        g.drawText (nb == 1 ? juce::String ("Volles Signal") : "Band " + juce::String (b + 1), area.reduced (8.0f, 6.0f).removeFromTop (16.0f), juce::Justification::left, true);
+    }
+
+    if (nb == 1)
+    {
+        g.setColour (text.withAlpha (0.8f));
+        g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+        g.drawText ("Volles Signal  -  Frequenzweiche aus", r.reduced (12.0f, 8.0f).removeFromTop (20.0f), juce::Justification::centredRight, true);
     }
 
     for (int i = 0; i < nb - 1; ++i)
@@ -229,22 +254,160 @@ void CrossoverView::mouseUp (const juce::MouseEvent&)
     dragging = -1;
 }
 
+
+// =============================================================================================
+const std::vector<dbank::Category>& browserCategories()
+{
+    static const std::vector<dbank::Category> cats { dbank::Category::Colour, dbank::Category::Clip, dbank::Category::Shape,
+                                                     dbank::Category::LoFi, dbank::Category::Experimental, dbank::Category::Motion,
+                                                     dbank::Category::Filter };
+    return cats;
+}
+
+const std::vector<int>& browserOrder()
+{
+    static const std::vector<int> order = []
+    {
+        std::vector<int> o;
+        const auto& reg = dbank::getEffectRegistry();
+        for (auto cat : browserCategories())
+            for (size_t i = 1; i < reg.size(); ++i)
+                if (reg[i].category == cat)
+                    o.push_back ((int) i);
+        return o;
+    }();
+    return order;
+}
+
+// =============================================================================================
+EffectBrowser::EffectBrowser()
+{
+    const auto& reg = dbank::getEffectRegistry();
+    for (int type : browserOrder())
+    {
+        auto b = std::make_unique<juce::TextButton> (reg[(size_t) type].name);
+        b->setClickingTogglesState (false);
+        b->onClick = [this, type]
+        {
+            auto cb = pick;
+            close();
+            if (cb) cb (type);
+        };
+        addAndMakeVisible (*b);
+        buttons.push_back (std::move (b));
+    }
+    for (auto cat : browserCategories())
+    {
+        auto l = std::make_unique<juce::Label> (juce::String(), juce::String (dbank::categoryName (cat)));
+        l->setFont (juce::FontOptions (13.0f, juce::Font::bold));
+        l->setColour (juce::Label::textColourId, accent);
+        addAndMakeVisible (*l);
+        headings.push_back (std::move (l));
+    }
+    closeButton.onClick = [this] { close(); };
+    addAndMakeVisible (closeButton);
+    setWantsKeyboardFocus (true);
+    setVisible (false);
+}
+
+void EffectBrowser::open (int band, int slot, int currentType, std::function<void (int)> onPick)
+{
+    pick = std::move (onPick);
+    colour = bandColour (band);
+    title = "Effekt " + juce::String::fromUTF8 ("w\xc3\xa4hlen") + "  -  Band " + juce::String (band + 1) + ", Slot " + juce::String (slot + 1);
+    const auto& order = browserOrder();
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        const bool active = order[i] == currentType;
+        buttons[i]->setColour (juce::TextButton::buttonColourId, active ? colour : panelLight);
+        buttons[i]->setColour (juce::TextButton::textColourOffId, active ? juce::Colours::black : text);
+    }
+    setVisible (true);
+    toFront (true);
+    grabKeyboardFocus();
+    repaint();
+}
+
+void EffectBrowser::close()
+{
+    pick = nullptr;
+    setVisible (false);
+}
+
+juce::Rectangle<int> EffectBrowser::panelBounds() const
+{
+    return getLocalBounds().reduced (24, 24);
+}
+
+void EffectBrowser::paint (juce::Graphics& g)
+{
+    g.fillAll (juce::Colours::black.withAlpha (0.6f));
+    auto r = panelBounds().toFloat();
+    g.setColour (panel);
+    g.fillRoundedRectangle (r, 8.0f);
+    g.setColour (colour.withAlpha (0.8f));
+    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.5f);
+    g.setColour (text);
+    g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
+    g.drawText (title, panelBounds().reduced (20, 14).removeFromTop (28), juce::Justification::left);
+}
+
+void EffectBrowser::resized()
+{
+    auto r = panelBounds().reduced (20, 14);
+    auto head = r.removeFromTop (28);
+    closeButton.setBounds (head.removeFromRight (110));
+    r.removeFromTop (14);
+
+    const auto& reg = dbank::getEffectRegistry();
+    const auto& cats = browserCategories();
+    const int gap = 10;
+    const int colW = (r.getWidth() - gap * ((int) cats.size() - 1)) / (int) cats.size();
+    size_t idx = 0;
+    const auto& order = browserOrder();
+    for (size_t c = 0; c < cats.size(); ++c)
+    {
+        auto col = r.removeFromLeft (colW);
+        r.removeFromLeft (gap);
+        headings[c]->setBounds (col.removeFromTop (22));
+        col.removeFromTop (4);
+        const int rowH = juce::jmin (32, juce::jmax (22, col.getHeight() / 12));
+        while (idx < order.size() && reg[(size_t) order[idx]].category == cats[c])
+        {
+            buttons[idx]->setBounds (col.removeFromTop (rowH).reduced (0, 2));
+            ++idx;
+        }
+    }
+}
+
+void EffectBrowser::mouseDown (const juce::MouseEvent& e)
+{
+    if (! panelBounds().contains (e.getPosition()))
+        close();
+}
+
+bool EffectBrowser::keyPressed (const juce::KeyPress& k)
+{
+    if (k == juce::KeyPress::escapeKey)
+    {
+        close();
+        return true;
+    }
+    return false;
+}
+
 // =============================================================================================
 SlotPanel::SlotPanel (DistortionBankProcessor& p) : proc (p)
 {
-    // Effektliste nach Kategorien gruppiert; Item-ID = Registry-Index + 1
-    const auto& reg = dbank::getEffectRegistry();
-    typeBox.addItem (reg[0].name, 1);
-    for (auto cat : { dbank::Category::Colour, dbank::Category::Clip, dbank::Category::Shape, dbank::Category::LoFi,
-                      dbank::Category::Experimental, dbank::Category::Motion, dbank::Category::Filter, dbank::Category::Dynamics })
-    {
-        typeBox.addSectionHeading (dbank::categoryName (cat));
-        for (size_t i = 1; i < reg.size(); ++i)
-            if (reg[i].category == cat)
-                typeBox.addItem (reg[i].name, (int) i + 1);
-    }
-    typeBox.onChange = [this] { typeChosenByUser(); };
-    addAndMakeVisible (typeBox);
+    addButton.setButtonText ("+  Effekt " + juce::String::fromUTF8 ("w\xc3\xa4hlen"));
+    addButton.onClick = [this] { if (onBrowse) onBrowse (*this); };
+    nameButton.onClick = [this] { if (onBrowse) onBrowse (*this); };
+    nameButton.setTooltip ("Klicken, um einen anderen Effekt zu " + juce::String::fromUTF8 ("w\xc3\xa4hlen"));
+    prevButton.onClick = [this] { step (-1); };
+    nextButton.onClick = [this] { step (+1); };
+    clearButton.onClick = [this] { setSlotType (0); };
+    for (auto* b : { &addButton, &nameButton, &prevButton, &nextButton, &clearButton })
+        addChildComponent (*b);
 
     title.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     title.setColour (juce::Label::textColourId, textDim);
@@ -254,7 +417,7 @@ SlotPanel::SlotPanel (DistortionBankProcessor& p) : proc (p)
     category.setColour (juce::Label::textColourId, textDim);
     addAndMakeVisible (category);
 
-    for (auto& k : knobs) addAndMakeVisible (k);
+    for (auto& k : knobs) addChildComponent (k);
     knobs[3].setLabel ("Tone");
     knobs[4].setLabel ("Mix");
 }
@@ -271,8 +434,8 @@ void SlotPanel::attach (int band, int slot)
         attachments[(size_t) i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
             proc.apvts, ids::slot (band, slot, names[i]), knobs[(size_t) i].slider);
     }
-    typeParam = proc.apvts.getParameter (ids::slot (band, slot, "type"));
     title.setText ("SLOT " + juce::String (slot + 1), juce::dontSendNotification);
+    addButton.setColour (juce::TextButton::buttonColourId, bandColour (band).withAlpha (0.25f));
     shownType = -1;
     refreshFromParameter();
     repaint();
@@ -280,45 +443,64 @@ void SlotPanel::attach (int band, int slot)
 
 void SlotPanel::refreshFromParameter()
 {
-    if (typeParam == nullptr) return;
     const int type = juce::roundToInt (proc.apvts.getRawParameterValue (ids::slot (bandIndex, slotIndex, "type"))->load());
     if (type == shownType) return;
     shownType = type;
-    typeBox.setSelectedId (type + 1, juce::dontSendNotification);
 
-    const auto& info = dbank::getEffectRegistry()[(size_t) juce::jlimit (0, (int) dbank::getEffectRegistry().size() - 1, type)];
+    const auto& reg = dbank::getEffectRegistry();
+    const auto& info = reg[(size_t) juce::jlimit (0, (int) reg.size() - 1, type)];
+    const bool empty = type <= 0;
+
+    addButton.setVisible (empty);
+    for (auto* b : { &nameButton, &prevButton, &nextButton, &clearButton })
+        b->setVisible (! empty);
+    for (auto& k : knobs) k.setVisible (! empty);
+
+    nameButton.setButtonText (info.name);
     for (int i = 0; i < 3; ++i)
         knobs[(size_t) i].setLabel (info.labels[(size_t) i]);
-    category.setText (dbank::categoryName (info.category), juce::dontSendNotification);
-    for (auto& k : knobs) k.setEnabled (type != 0);
+    category.setText (empty ? juce::String() : juce::String (dbank::categoryName (info.category)), juce::dontSendNotification);
     repaint();
 }
 
-void SlotPanel::typeChosenByUser()
+void SlotPanel::step (int direction)
 {
-    if (typeParam == nullptr) return;
-    const int type = typeBox.getSelectedId() - 1;
-    if (type < 0 || type == shownType) return;
+    const auto& order = browserOrder();
+    if (order.empty()) return;
+    const auto it = std::find (order.begin(), order.end(), shownType);
+    int pos = it == order.end() ? (direction > 0 ? -1 : 0) : (int) std::distance (order.begin(), it);
+    pos = (pos + direction + (int) order.size()) % (int) order.size();
+    setSlotType (order[(size_t) pos]);
+}
+
+void SlotPanel::setSlotType (int type)
+{
+    auto* typeParam = proc.apvts.getParameter (ids::slot (bandIndex, slotIndex, "type"));
+    if (typeParam == nullptr || type == shownType) return;
 
     typeParam->beginChangeGesture();
     typeParam->setValueNotifyingHost (typeParam->convertTo0to1 ((float) type));
     typeParam->endChangeGesture();
 
-    // Regler auf die sinnvollen Startwerte des neuen Effekts setzen
-    const auto& info = dbank::getEffectRegistry()[(size_t) type];
-    auto setParam = [this] (const char* id, float v)
+    if (type > 0)
     {
-        if (auto* p = proc.apvts.getParameter (ids::slot (bandIndex, slotIndex, id)))
+        // Regler auf die sinnvollen Startwerte des neuen Effekts setzen
+        const auto& info = dbank::getEffectRegistry()[(size_t) type];
+        auto setParam = [this] (const char* id, float v)
         {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost (p->convertTo0to1 (v));
-            p->endChangeGesture();
-        }
-    };
-    setParam ("p1", info.defaults[0]);
-    setParam ("p2", info.defaults[1]);
-    setParam ("p3", info.defaults[2]);
-    setParam ("mix", info.defaultMix);
+            if (auto* p = proc.apvts.getParameter (ids::slot (bandIndex, slotIndex, id)))
+            {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost (p->convertTo0to1 (v));
+                p->endChangeGesture();
+            }
+        };
+        setParam ("p1", info.defaults[0]);
+        setParam ("p2", info.defaults[1]);
+        setParam ("p3", info.defaults[2]);
+        setParam ("tone", 0.0f);
+        setParam ("mix", info.defaultMix);
+    }
     refreshFromParameter();
 }
 
@@ -338,7 +520,17 @@ void SlotPanel::resized()
     title.setBounds (head.removeFromLeft (head.getWidth() / 2));
     category.setBounds (head);
     r.removeFromTop (4);
-    typeBox.setBounds (r.removeFromTop (28));
+
+    addButton.setBounds (r.reduced (10, 40));
+
+    auto nameRow = r.removeFromTop (30);
+    prevButton.setBounds (nameRow.removeFromLeft (30));
+    clearButton.setBounds (nameRow.removeFromRight (30));
+    nameRow.removeFromRight (4);
+    nextButton.setBounds (nameRow.removeFromRight (30));
+    nameRow.removeFromLeft (4);
+    nameRow.removeFromRight (4);
+    nameButton.setBounds (nameRow);
     r.removeFromTop (10);
 
     auto top = r.removeFromTop (r.getHeight() / 2);
@@ -382,19 +574,30 @@ DistortionBankEditor::DistortionBankEditor (DistortionBankProcessor& p)
     osLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold));
     addAndMakeVisible (osLabel);
 
-    bandCount.addItemList ({ "1 Band", juce::String::fromUTF8 ("2 B\xc3\xa4nder"), juce::String::fromUTF8 ("3 B\xc3\xa4nder"), juce::String::fromUTF8 ("4 B\xc3\xa4nder") }, 1);
-    addAndMakeVisible (bandCount);
-    bandsAtt = std::make_unique<CA> (proc.apvts, ids::numBands, bandCount);
-    bandsLabel.setText ("Multiband", juce::dontSendNotification);
-    bandsLabel.setColour (juce::Label::textColourId, ui::textDim);
-    bandsLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    addAndMakeVisible (bandsLabel);
+    // Frequenzweiche
+    splitLabel.setText ("Frequenzweiche", juce::dontSendNotification);
+    splitLabel.setColour (juce::Label::textColourId, ui::textDim);
+    splitLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    addAndMakeVisible (splitLabel);
+    const juce::String baender = juce::String::fromUTF8 (" B\xc3\xa4nder");
+    for (int i = 0; i < dbank::kMaxBands; ++i)
+    {
+        auto& b = splitButtons[(size_t) i];
+        b.setButtonText (i == 0 ? juce::String ("Aus") : juce::String (i + 1) + baender);
+        b.setTooltip (i == 0 ? juce::String ("Volles Signal ohne Frequenzweiche") : juce::String (i + 1) + baender);
+        b.onClick = [this, i] { setNumBands (i + 1); };
+        addAndMakeVisible (b);
+    }
 
     crossoverView.onBandSelected = [this] (int b) { selectBand (b); };
     addAndMakeVisible (crossoverView);
 
-    bandTitle.setFont (juce::FontOptions (18.0f, juce::Font::bold));
-    addAndMakeVisible (bandTitle);
+    for (int i = 0; i < dbank::kMaxBands; ++i)
+    {
+        bandTabs[(size_t) i].onClick = [this, i] { selectBand (i); };
+        addChildComponent (bandTabs[(size_t) i]);
+    }
+
     bandGain.setLabel ("Band Gain");
     bandMix.setLabel ("Band Mix");
     addAndMakeVisible (bandGain);
@@ -408,13 +611,23 @@ DistortionBankEditor::DistortionBankEditor (DistortionBankProcessor& p)
     for (auto& sp : slotPanels)
     {
         sp = std::make_unique<ui::SlotPanel> (proc);
+        sp->onBrowse = [this] (ui::SlotPanel& panel)
+        {
+            browser.open (panel.getBand(), panel.getSlot(), panel.getShownType(),
+                          [safe = juce::Component::SafePointer<ui::SlotPanel> (&panel)] (int type)
+                          {
+                              if (safe != nullptr) safe->setSlotType (type);
+                          });
+        };
         addAndMakeVisible (*sp);
     }
 
+    addChildComponent (browser);
+
     selectBand (0);
     setResizable (true, true);
-    setResizeLimits (900, 600, 1600, 1000);
-    setSize (1000, 660);
+    setResizeLimits (960, 620, 1700, 1050);
+    setSize (1040, 680);
     startTimerHz (20);
 }
 
@@ -423,13 +636,52 @@ DistortionBankEditor::~DistortionBankEditor()
     setLookAndFeel (nullptr);
 }
 
+void DistortionBankEditor::setNumBands (int n)
+{
+    if (auto* p = proc.apvts.getParameter (ids::numBands))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) n));
+        p->endChangeGesture();
+    }
+    refreshBandButtons();
+}
+
+void DistortionBankEditor::refreshBandButtons()
+{
+    const int nb = juce::jlimit (1, dbank::kMaxBands, juce::roundToInt (proc.apvts.getRawParameterValue (ids::numBands)->load()));
+    if (band >= nb)
+    {
+        selectBand (nb - 1);
+        return; // selectBand ruft uns erneut auf
+    }
+
+    for (int i = 0; i < dbank::kMaxBands; ++i)
+    {
+        auto& b = splitButtons[(size_t) i];
+        const bool on = i + 1 == nb;
+        b.setColour (juce::TextButton::buttonColourId, on ? ui::accent : ui::panelLight);
+        b.setColour (juce::TextButton::textColourOffId, on ? juce::Colours::black : ui::text);
+
+        auto& t = bandTabs[(size_t) i];
+        t.setVisible (i < nb);
+        t.setButtonText (nb == 1 ? juce::String ("Volles Signal") : "Band " + juce::String (i + 1));
+        const bool sel = i == band;
+        t.setColour (juce::TextButton::buttonColourId, sel ? ui::bandColour (i) : ui::panelLight);
+        t.setColour (juce::TextButton::textColourOffId, sel ? juce::Colours::black : ui::bandColour (i));
+    }
+    if (nb != shownNumBands)
+    {
+        shownNumBands = nb;
+        resized();
+    }
+}
+
 void DistortionBankEditor::selectBand (int b)
 {
     band = b;
     crossoverView.selectedBand = b;
     const auto col = ui::bandColour (b);
-    bandTitle.setText ("Band " + juce::String (b + 1), juce::dontSendNotification);
-    bandTitle.setColour (juce::Label::textColourId, col);
 
     bandGainAtt.reset();
     bandMixAtt.reset();
@@ -446,6 +698,7 @@ void DistortionBankEditor::selectBand (int b)
 
     for (int s = 0; s < dbank::kSlotsPerBand; ++s)
         slotPanels[(size_t) s]->attach (b, s);
+    refreshBandButtons();
     crossoverView.repaint();
     repaint();
 }
@@ -454,11 +707,7 @@ void DistortionBankEditor::timerCallback()
 {
     for (auto& sp : slotPanels)
         sp->refreshFromParameter();
-
-    // Ausgewähltes Band bleibt gültig, wenn die Bandanzahl sinkt
-    const int nb = juce::roundToInt (proc.apvts.getRawParameterValue (ids::numBands)->load());
-    if (band >= nb)
-        selectBand (nb - 1);
+    refreshBandButtons();
 }
 
 void DistortionBankEditor::paint (juce::Graphics& g)
@@ -488,30 +737,40 @@ void DistortionBankEditor::paint (juce::Graphics& g)
 
 void DistortionBankEditor::resized()
 {
+    browser.setBounds (getLocalBounds());
+
     auto r = getLocalBounds().reduced (16);
 
     auto header = r.removeFromTop (64);
-    header.removeFromLeft (200);
-    const int knobW = 76;
+    header.removeFromLeft (190);
+    const int knobW = 72;
     for (auto* k : { &input, &wet, &dryThru, &output })
         k->setBounds (header.removeFromLeft (knobW));
-    header.removeFromLeft (16);
-    autoGain.setBounds (header.removeFromLeft (96).withSizeKeepingCentre (96, 28));
-    header.removeFromLeft (16);
-    auto osCol = header.removeFromLeft (110);
+    header.removeFromLeft (12);
+    autoGain.setBounds (header.removeFromLeft (92).withSizeKeepingCentre (92, 28));
+    header.removeFromLeft (12);
+    auto osCol = header.removeFromLeft (96);
     osLabel.setBounds (osCol.removeFromTop (22));
     oversampling.setBounds (osCol.removeFromTop (28));
     header.removeFromLeft (12);
-    auto bandsCol = header.removeFromLeft (110);
-    bandsLabel.setBounds (bandsCol.removeFromTop (22));
-    bandCount.setBounds (bandsCol.removeFromTop (28));
+    auto splitCol = header;
+    splitLabel.setBounds (splitCol.removeFromTop (22));
+    auto splitRow = splitCol.removeFromTop (28);
+    const int sw = splitRow.getWidth() / dbank::kMaxBands;
+    for (auto& b : splitButtons)
+        b.setBounds (splitRow.removeFromLeft (sw).reduced (2, 0));
 
     r.removeFromTop (12);
-    crossoverView.setBounds (r.removeFromTop (juce::jmax (140, getHeight() / 4)));
+    crossoverView.setBounds (r.removeFromTop (juce::jmax (130, getHeight() / 4)));
     r.removeFromTop (12);
 
     auto bandRow = r.removeFromTop (74);
-    bandTitle.setBounds (bandRow.removeFromLeft (120));
+    const int nb = juce::jmax (1, shownNumBands);
+    auto tabs = bandRow.removeFromLeft (nb == 1 ? 140 : 92 * nb);
+    for (int i = 0; i < dbank::kMaxBands; ++i)
+        if (i < nb)
+            bandTabs[(size_t) i].setBounds (tabs.removeFromLeft (nb == 1 ? 140 : 92).withSizeKeepingCentre (nb == 1 ? 132 : 84, 32));
+    bandRow.removeFromLeft (16);
     bandGain.setBounds (bandRow.removeFromLeft (84));
     bandMix.setBounds (bandRow.removeFromLeft (84));
     bandRow.removeFromLeft (12);

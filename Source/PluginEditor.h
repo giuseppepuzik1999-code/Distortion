@@ -23,6 +23,8 @@ public:
     LookAndFeel();
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour& bg, bool highlighted, bool down) override;
+    juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
 };
 
@@ -65,26 +67,58 @@ private:
     int dragging = -1;
 };
 
-/** Ein Effekt-Slot: Typauswahl, drei effektspezifische Regler, Tone, Mix. */
+/** Reihenfolge der Effekte in der Übersicht und beim Blättern (nach Kategorie, ohne "leer"). */
+const std::vector<int>& browserOrder();
+const std::vector<dbank::Category>& browserCategories();
+
+/** Effekt-Übersicht: legt sich über die Oberfläche, ein Klick auf einen Effekt wählt ihn für den Slot. */
+class EffectBrowser : public juce::Component
+{
+public:
+    EffectBrowser();
+    void open (int band, int slot, int currentType, std::function<void (int)> onPick);
+    void close();
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    bool keyPressed (const juce::KeyPress&) override;
+
+private:
+    juce::Rectangle<int> panelBounds() const;
+
+    std::vector<std::unique_ptr<juce::TextButton>> buttons; // Index = Position in browserOrder()
+    std::vector<std::unique_ptr<juce::Label>> headings;
+    juce::TextButton closeButton { juce::String::fromUTF8 ("Schlie\xc3\x9f" "en") };
+    juce::String title;
+    juce::Colour colour;
+    std::function<void (int)> pick;
+};
+
+/** Ein Effekt-Slot: Effekt per Übersicht wählen oder mit Pfeilen blättern, drei effektspezifische Regler, Tone, Mix. */
 class SlotPanel : public juce::Component
 {
 public:
     explicit SlotPanel (DistortionBankProcessor&);
     void attach (int band, int slot);
     void refreshFromParameter();
+    void setSlotType (int type);
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    std::function<void (SlotPanel&)> onBrowse;
+    int getBand() const noexcept { return bandIndex; }
+    int getSlot() const noexcept { return slotIndex; }
+    int getShownType() const noexcept { return shownType; }
+
 private:
-    void typeChosenByUser();
+    void step (int direction);
 
     DistortionBankProcessor& proc;
     int bandIndex = 0, slotIndex = 0, shownType = -1;
-    juce::ComboBox typeBox;
+    juce::TextButton addButton, nameButton, prevButton { "<" }, nextButton { ">" }, clearButton { "x" };
     juce::Label title, category;
     std::array<Knob, 5> knobs; // P1, P2, P3, Tone, Mix
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 5> attachments;
-    juce::RangedAudioParameter* typeParam = nullptr;
 };
 } // namespace ui
 
@@ -100,6 +134,8 @@ public:
 private:
     void timerCallback() override;
     void selectBand (int b);
+    void setNumBands (int n);
+    void refreshBandButtons();
 
     DistortionBankProcessor& proc;
     ui::LookAndFeel lnf;
@@ -111,23 +147,29 @@ private:
     // Global
     ui::Knob input, wet, dryThru, output;
     juce::ToggleButton autoGain { "Auto Gain" };
-    juce::ComboBox oversampling, bandCount;
-    juce::Label osLabel, bandsLabel;
+    juce::ComboBox oversampling;
+    juce::Label osLabel;
     std::unique_ptr<SA> inputAtt, wetAtt, dryAtt, outputAtt;
     std::unique_ptr<BA> autoGainAtt;
-    std::unique_ptr<CA> osAtt, bandsAtt;
+    std::unique_ptr<CA> osAtt;
+
+    // Frequenzweiche: Vollband / 2 / 3 / 4 Bänder
+    juce::Label splitLabel;
+    std::array<juce::TextButton, dbank::kMaxBands> splitButtons;
+    int shownNumBands = -1;
 
     ui::CrossoverView crossoverView;
 
     // Band
     int band = 0;
-    juce::Label bandTitle;
+    std::array<juce::TextButton, dbank::kMaxBands> bandTabs;
     ui::Knob bandGain, bandMix;
     juce::ToggleButton solo { "Solo" }, mute { "Mute" }, bypass { "Bypass" };
     std::unique_ptr<SA> bandGainAtt, bandMixAtt;
     std::unique_ptr<BA> soloAtt, muteAtt, bypassAtt;
 
     std::array<std::unique_ptr<ui::SlotPanel>, dbank::kSlotsPerBand> slotPanels;
+    ui::EffectBrowser browser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DistortionBankEditor)
 };

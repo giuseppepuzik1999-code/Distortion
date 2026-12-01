@@ -125,7 +125,7 @@ int main (int argc, char** argv)
     {
         setParam (proc->apvts, ids::numBands, 3.0f);
         setParam (proc->apvts, ids::slot (0, 0, "type"), 4.0f);  // Transformer
-        setParam (proc->apvts, ids::slot (0, 1, "type"), 54.0f); // Compressor
+        setParam (proc->apvts, ids::slot (0, 1, "type"), 11.0f); // Soft Clip
         setParam (proc->apvts, ids::slot (1, 0, "type"), 2.0f);  // Tube Triode
         setParam (proc->apvts, ids::slot (1, 1, "type"), 22.0f); // Wavefolder
         setParam (proc->apvts, ids::slot (1, 2, "type"), 40.0f); // Phaser
@@ -136,10 +136,88 @@ int main (int argc, char** argv)
 
         std::unique_ptr<juce::AudioProcessorEditor> editor (proc->createEditorIfNeeded());
         CHECK (editor != nullptr, "Editor fehlt");
-        if (editor != nullptr && argc > 1)
+        // Klick in jedes Band der Bandansicht muss dieses Band auswählen
+        if (editor != nullptr)
         {
-            editor->setSize (1000, 660);
-            snapshot (*editor, juce::File (juce::String (argv[1])));
+            editor->setSize (1040, 680);
+            ui::CrossoverView* view = nullptr;
+            for (auto* c : editor->getChildren())
+                if (auto* v = dynamic_cast<ui::CrossoverView*> (c)) view = v;
+            CHECK (view != nullptr, "Bandansicht fehlt");
+            if (view != nullptr)
+            {
+                auto src = juce::Desktop::getInstance().getMainMouseSource();
+                for (int b = 0; b < 3; ++b)
+                {
+                    const float lo = b == 0 ? 20.0f : proc->apvts.getRawParameterValue (ids::crossover (b - 1))->load();
+                    const float hi = b == 2 ? 20000.0f : proc->apvts.getRawParameterValue (ids::crossover (b))->load();
+                    const float f = std::sqrt (lo * hi);
+                    const float x = std::log (f / 20.0f) / std::log (1000.0f) * (float) view->getWidth();
+                    const juce::Point<float> pos (x, 40.0f);
+                    juce::MouseEvent e (src, pos, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, view, view, juce::Time::getCurrentTime(), pos, juce::Time::getCurrentTime(), 1, false);
+                    view->mouseDown (e);
+                    view->mouseUp (e);
+                    CHECK (view->selectedBand == b, "Klick auf Band %d waehlt Band %d (x=%.0f, Breite %d)", b + 1, view->selectedBand + 1, x, view->getWidth());
+                }
+            }
+        }
+        // Bandauswahl per Reiter, Vollband-Modus, Effekt-Blättern und Effekt-Übersicht
+        if (editor != nullptr)
+        {
+            editor->setSize (1040, 680);
+            std::vector<ui::SlotPanel*> panels;
+            ui::EffectBrowser* browser = nullptr;
+            std::vector<juce::TextButton*> topButtons;
+            for (auto* c : editor->getChildren())
+            {
+                if (auto* sp = dynamic_cast<ui::SlotPanel*> (c)) panels.push_back (sp);
+                if (auto* br = dynamic_cast<ui::EffectBrowser*> (c)) browser = br;
+                if (auto* tb = dynamic_cast<juce::TextButton*> (c)) topButtons.push_back (tb);
+            }
+            CHECK (panels.size() == (size_t) dbank::kSlotsPerBand && browser != nullptr, "Slots/Browser fehlen");
+
+            // Reiter "Band 3" anklicken -> Slots zeigen Band 3
+            for (auto* tb : topButtons)
+                if (tb->getButtonText() == "Band 3" && tb->onClick) tb->onClick();
+            CHECK (! panels.empty() && panels[0]->getBand() == 2, "Reiter Band 3 waehlt nicht Band 3");
+
+            // Vollband: Knopf "Aus" setzt 1 Band
+            for (auto* tb : topButtons)
+                if (tb->getButtonText() == "Aus" && tb->onClick) tb->onClick();
+            CHECK (juce::roundToInt (proc->apvts.getRawParameterValue (ids::numBands)->load()) == 1, "Vollband nicht aktiv");
+            CHECK (! panels.empty() && panels[0]->getBand() == 0, "Vollband: Band 1 nicht gewaehlt");
+            if (argc > 2) snapshot (*editor, juce::File (juce::String (argv[2])));
+
+            // Blättern: nächster Effekt nach Transformer (Band 1, Slot 1)
+            if (! panels.empty())
+            {
+                const auto& order = ui::browserOrder();
+                auto* p0 = panels[0];
+                const int before = p0->getShownType();
+                const auto it = std::find (order.begin(), order.end(), before);
+                const int expected = order[(size_t) ((std::distance (order.begin(), it) + 1) % (long) order.size())];
+                for (auto* c : p0->getChildren())
+                    if (auto* tb = dynamic_cast<juce::TextButton*> (c))
+                        if (tb->getButtonText() == ">" && tb->onClick) tb->onClick();
+                CHECK (juce::roundToInt (proc->apvts.getRawParameterValue (ids::slot (0, 0, "type"))->load()) == expected, "Weiter-Pfeil");
+
+                // Leerer Slot 3 -> Übersicht öffnen und "Fuzz" wählen
+                auto* p2 = panels[2];
+                CHECK (p2->getShownType() == 0, "Slot 3 sollte leer sein");
+                if (p2->onBrowse) p2->onBrowse (*p2);
+                CHECK (browser != nullptr && browser->isVisible(), "Uebersicht nicht offen");
+                if (browser != nullptr && argc > 3) snapshot (*editor, juce::File (juce::String (argv[3])));
+                if (browser != nullptr)
+                    for (auto* c : browser->getChildren())
+                        if (auto* tb = dynamic_cast<juce::TextButton*> (c))
+                            if (tb->getButtonText() == "Fuzz" && tb->onClick) { tb->onClick(); break; }
+                CHECK (juce::roundToInt (proc->apvts.getRawParameterValue (ids::slot (0, 2, "type"))->load()) == 17, "Fuzz nicht gewaehlt");
+                CHECK (browser == nullptr || ! browser->isVisible(), "Uebersicht nicht geschlossen");
+            }
+
+            setParam (proc->apvts, ids::numBands, 3.0f);
+            editor->resized();
+            if (argc > 1) snapshot (*editor, juce::File (juce::String (argv[1])));
         }
     }
 

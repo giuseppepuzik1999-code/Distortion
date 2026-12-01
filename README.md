@@ -4,6 +4,8 @@ VST3-Plugin (JUCE 8) mit einer großen Bank aus Sättigung, Verzerrung, Lo-Fi un
 
 ![Oberfläche](docs/oberflaeche.png)
 
+![Effekt-Übersicht](docs/effekt-uebersicht.png)
+
 ## Signalfluss
 
 ```
@@ -20,12 +22,12 @@ Input ─► [Oversampling ↑] ─► Multiband-Split (1–4 Bänder, Linkwitz-
                         [Oversampling ↓] ─► Output
 ```
 
-* **Multiband:** Bis zu 4 Bänder. Die Crossover-Punkte zieht man direkt in der Bandansicht; ein Klick ins Band wählt es zur Bearbeitung aus. Die tieferen Bänder werden per Allpass phasenkorrigiert, sodass die Summe ohne Effekte flach ist (getestet, < 0,25 dB Abweichung).
+* **Frequenzweiche:** „Aus“ verarbeitet das volle Signal ganz ohne Frequenzweiche, oder 2 bis 4 Bänder. Die Crossover-Punkte zieht man direkt in der Bandansicht; ein Band wählt man über die Band-Reiter oder per Klick in die Bandansicht. Die tieferen Bänder werden per Allpass phasenkorrigiert, sodass die Summe ohne Effekte flach ist (getestet, < 0,25 dB Abweichung).
 * **Dry Thru:** Schickt zusätzlich unbearbeitetes Signal durch. Das Dry-Signal stammt aus derselben Bandaufteilung wie das Wet-Signal und läuft durch dasselbe Oversampling. Dadurch ist es phasen- und latenzgleich und kämmt beim Mischen nicht. **Wet** regelt unabhängig davon den Pegel des bearbeiteten Signals.
-* **Pro Slot:** Effekttyp, drei effektspezifische Regler (Beschriftung wechselt mit dem Effekt), Tone (Tilt dunkel/hell) und Mix. Beim Wechsel des Typs werden die Regler auf sinnvolle Startwerte des Effekts gesetzt.
+* **Pro Slot:** Ein leerer Slot zeigt „+ Effekt wählen“ und öffnet die Effekt-Übersicht (alle Effekte nach Kategorie). Mit den Pfeilen < > blättert man zum vorherigen/nächsten Effekt, „x“ leert den Slot, ein Klick auf den Namen öffnet wieder die Übersicht. Dazu drei effektspezifische Regler (Beschriftung wechselt mit dem Effekt), Tone (Tilt dunkel/hell) und Mix. Beim Wechsel des Effekts werden die Regler auf sinnvolle Startwerte gesetzt.
 * **Global:** Input, Output, Auto Gain (Pegelausgleich Wet gegen Dry), Oversampling Aus/2x/4x/8x (FIR, Latenz wird an den Host gemeldet).
 
-## Effekte (56)
+## Effekte (53)
 
 | Kategorie | Effekte |
 |---|---|
@@ -36,7 +38,6 @@ Input ─► [Oversampling ↑] ─► Multiband-Split (1–4 Bänder, Linkwitz-
 | Experimentell | Ring Modulator, Envelope Drive, Feedback Dist., Comb Resonator, Octaver, Frequency Shifter |
 | Motion | Phaser, Flanger, Chorus, Vibrato, Wow & Flutter, Tremolo, Auto-Pan, Auto-Filter, Auto-Wah, Vowel Filter, Stereo Widener, Trance Gate (Host-Sync) |
 | Filter | Drive Filter (LP/BP/HP mit Sättigung), Emphasis EQ (Low Cut, High Cut, Tilt) |
-| Dynamik | Compressor, Transient Shaper, Noise Gate |
 
 Noch offen aus der Effektliste: Amp/Preamp mit Tonestack, Cabinet, Convolution, Codec/MP3, Glitch/Stutter, Barberpole Phaser, Through-Zero Flanger, Ensemble, Rotary, Comb-Modulation, Pitch-Shift-Detune, Spectral Distortion, Custom-Waveshaper-Editor, Modulationssystem (LFOs/Envelope per Drag), Mid/Side-Routing, Style-Morph, Presets.
 
