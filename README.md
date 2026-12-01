@@ -25,6 +25,7 @@ Input ─► [Oversampling ↑] ─► Multiband-Split (1–4 Bänder, Linkwitz-
 * **Frequenzweiche:** „Aus“ verarbeitet das volle Signal ganz ohne Frequenzweiche, oder 2 bis 4 Bänder. Die Crossover-Punkte zieht man direkt in der Bandansicht; ein Band wählt man über die Band-Reiter oder per Klick in die Bandansicht. Die tieferen Bänder werden per Allpass phasenkorrigiert, sodass die Summe ohne Effekte flach ist (getestet, < 0,25 dB Abweichung).
 * **Dry Thru:** Schickt zusätzlich unbearbeitetes Signal durch. Das Dry-Signal stammt aus derselben Bandaufteilung wie das Wet-Signal und läuft durch dasselbe Oversampling. Dadurch ist es phasen- und latenzgleich und kämmt beim Mischen nicht. **Wet** regelt unabhängig davon den Pegel des bearbeiteten Signals.
 * **Pro Slot:** Ein leerer Slot zeigt „+ Effekt wählen“ und öffnet die Effekt-Übersicht (alle Effekte nach Kategorie). Mit den Pfeilen < > blättert man zum vorherigen/nächsten Effekt, „x“ leert den Slot, ein Klick auf den Namen öffnet wieder die Übersicht. Dazu drei effektspezifische Regler (Beschriftung wechselt mit dem Effekt), Tone (Tilt dunkel/hell) und Mix. Beim Wechsel des Effekts werden die Regler auf sinnvolle Startwerte gesetzt.
+* **Stille bleibt Stille:** Rauschen, Crackle und Dither laufen nur, solange Signal anliegt. Zusätzlich blendet jeder Slot seinen Effekt 1 s nach Ende des Eingangssignals aus, damit Rückkopplungen und Resonanzen nicht endlos weiterklingen.
 * **Global:** Input, Output, Auto Gain (Pegelausgleich Wet gegen Dry), Oversampling Aus/2x/4x/8x (FIR, Latenz wird an den Host gemeldet).
 
 ## Effekte (53)
@@ -79,4 +80,4 @@ ctest --test-dir build -C Release
 
 Das VST3 liegt danach unter `build/DistortionBank_artefacts/Release/VST3/DistortionColourBank.vst3` (auf macOS zusätzlich AU, überall eine Standalone-App).
 
-Jeder Push und Pull Request baut über GitHub Actions für Windows, macOS (Universal) und Linux; die fertigen Plugins hängen als Artefakte am Workflow-Lauf.
+Jeder Push und Pull Request baut über GitHub Actions für Windows und Linux (macOS ist vorerst deaktiviert und lässt sich in `.github/workflows/build.yml` wieder einschalten); die fertigen Plugins hängen als Artefakte am Workflow-Lauf.

@@ -43,6 +43,11 @@ void EffectSlot::prepare (double sampleRate, int maxBlockSize, int type)
     fadeStep = 1.0f / (float) std::max (1.0, sr * 0.008); // 8 ms aus, 8 ms ein
     smoothCoeff = std::exp (-(float) kChunk / (0.02f * (float) sr)); // ~20 ms
     smoothingValid = false;
+
+    silenceHold = 0;
+    silenceHoldLen = (int) (sr * 1.0);           // 1 s Nachklang erlaubt
+    silenceStep = 1.0f / (float) (sr * 0.15);    // danach in 150 ms ausblenden
+    silenceGate = 0.0f;
 }
 
 void EffectSlot::requestType (int type)
@@ -150,10 +155,23 @@ void EffectSlot::process (float* const* ch, int numCh, int n, const SlotParams& 
                 fade = std::min (1.0f, fade + fadeStep);
                 if (fade >= 1.0f) fadeState = Fade::None;
             }
+            float inLevel = 0.0f;
+            for (int c = 0; c < numCh; ++c)
+                inLevel = std::max (inLevel, std::abs (ch[c][start + i]));
+            if (inLevel > 1.0e-5f) // ca. -100 dBFS
+            {
+                silenceHold = silenceHoldLen;
+                silenceGate = 1.0f;
+            }
+            else if (silenceHold > 0)
+                --silenceHold;
+            else
+                silenceGate = std::max (0.0f, silenceGate - silenceStep);
+
             const float wetAmt = (currentType == 0 ? 0.0f : sMix) * fade;
             for (int c = 0; c < numCh; ++c)
             {
-                float y = dc.process (w[c][i], c);
+                float y = dc.process (w[c][i], c) * silenceGate;
                 if (useTone)
                 {
                     const float lo = tilt.lp (y, c);

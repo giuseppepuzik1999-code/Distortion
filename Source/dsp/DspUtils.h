@@ -181,6 +181,16 @@ struct EnvelopeFollower
     }
 };
 
+/** Wie viel Eingangssignal gerade anliegt, 0..1. Damit laufen erzeugte Geräusche (Rauschen, Crackle, Dither)
+    nur, solange auch Signal kommt, und klingen nach dem Stoppen in ~0,3 s aus. */
+struct SignalPresence
+{
+    EnvelopeFollower env;
+    void prepare (double sr) noexcept { env.set (2.0f, 60.0f, sr); env.reset(); }
+    /** 0 bei Stille, 1 ab etwa -30 dBFS (sensitivity skaliert). */
+    float process (float x, int ch, float sensitivity = 30.0f) noexcept { return std::min (env.process (x, ch) * sensitivity, 1.0f); }
+};
+
 /** Fraktionale Verzögerungsleitung mit kubischer Interpolation. Speicher wird nur in prepare() angelegt. */
 struct DelayLine
 {

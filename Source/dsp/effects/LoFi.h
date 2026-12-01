@@ -12,7 +12,7 @@ inline float quantize (float x, float steps) noexcept { return std::round (x * s
 class Bitcrusher : public PerSampleEffect<Bitcrusher>
 {
 public:
-    void reset() override { rng = Random (1234); }
+    void reset() override { rng = Random (1234); presence.prepare (sampleRate); }
     void begin (const EffectParams& p, const ProcessContext&, int)
     {
         const float bits = lerp (16.0f, 1.0f, p.p1);
@@ -20,15 +20,17 @@ public:
         dither = p.p2;
         g = dbToGain (p.p3 * 24.0f);
     }
-    float tick (float x, int)
+    float tick (float x, int c)
     {
-        const float d = dither * (rng.unipolar() - rng.unipolar()) / steps; // TPDF-Dither
+        // TPDF-Dither, nur solange Signal anliegt (sonst rauscht es bei Stille)
+        const float d = dither * presence.process (x, c, 100.0f) * (rng.unipolar() - rng.unipolar()) / steps;
         const float u = std::clamp (x * g, -1.0f, 1.0f);
         return quantize (u + d, steps) / g;
     }
 
 private:
     Random rng;
+    SignalPresence presence;
     float steps = 32768, dither = 0, g = 1;
 };
 
@@ -136,6 +138,7 @@ public:
         click.fill (0.0f);
         rumbleLp.reset(); hp.reset(); lp.reset();
         rumbleLp.setCutoff (25.0f, sampleRate);
+        presence.prepare (sampleRate);
     }
     void begin (const EffectParams& p, const ProcessContext&, int)
     {
@@ -147,19 +150,22 @@ public:
     }
     float tick (float x, int c)
     {
+        // Crackle und Rauschen laufen nur mit, solange Signal anliegt
+        const float amt = presence.process (x, c);
         auto& cl = click[(size_t) c];
-        if (rng.unipolar() < density)
+        if (rng.unipolar() < density * amt)
             cl = rng.bipolar() * lerp (0.05f, 0.4f, rng.unipolar());
         cl *= decay;
         const float rumble = rumbleLp.lp (rng.bipolar(), c) * 8.0f;
-        const float n = noise * (rng.bipolar() * 0.5f + rumble);
-        return lp.lp (hp.hp (x, c), c) + cl + n;
+        const float n = noise * amt * (rng.bipolar() * 0.5f + rumble);
+        return lp.lp (hp.hp (x, c), c) + cl * amt + n;
     }
 
 private:
     Random rng;
     std::array<float, kMaxChannels> click {};
     OnePole rumbleLp;
+    SignalPresence presence;
     SVF hp, lp;
     float density = 0, noise = 0, decay = 0.9f;
 };
@@ -175,6 +181,7 @@ public:
         brown.fill (0.0f);
         env.reset();
         env.set (5.0f, 150.0f, sampleRate);
+        presence.prepare (sampleRate);
     }
     void begin (const EffectParams& p, const ProcessContext&, int)
     {
@@ -195,7 +202,8 @@ public:
         br = std::clamp (br * 0.998f + w * 0.03f, -1.0f, 1.0f);
         const float n = colour < 0.5f ? lerp (w * 0.5f, pk, colour * 2.0f) : lerp (pk, br * 2.0f, colour * 2.0f - 1.0f);
         const float e = env.process (x, c);
-        const float gain = lerp (1.0f, std::min (e * 4.0f, 1.0f), follow);
+        // Env Follow 0: konstantes Rauschbett, solange Signal anliegt; 1: folgt zusätzlich der Hüllkurve
+        const float gain = presence.process (x, c) * lerp (1.0f, std::min (e * 4.0f, 1.0f), follow);
         return x + n * level * gain;
     }
 
@@ -204,6 +212,7 @@ private:
     std::array<std::array<float, 3>, kMaxChannels> pink {};
     std::array<float, kMaxChannels> brown {};
     EnvelopeFollower env;
+    SignalPresence presence;
     float level = 0, colour = 0, follow = 0;
 };
 

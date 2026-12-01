@@ -69,6 +69,11 @@ private:
     float sP1 = 0, sP2 = 0, sP3 = 0, sTone = 0, sMix = 1;
     float smoothCoeff = 0.5f;
 
+    // Stille-Gate: kommt kein Eingangssignal mehr, wird der Effekt nach kurzer Haltezeit ausgeblendet,
+    // damit Rückkopplungen, Resonanzen oder Rauschen nicht endlos weiterlaufen.
+    int silenceHold = 0, silenceHoldLen = 0;
+    float silenceGate = 0.0f, silenceStep = 0.001f;
+
     std::array<std::vector<float>, kMaxChannels> wet;
     DCBlocker dc;
     OnePole tilt;

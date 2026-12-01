@@ -215,6 +215,41 @@ int main()
         }
     }
 
+    // --- 7. Stille am Eingang -> Stille am Ausgang: nichts darf weiterlaufen (Rauschen, Crackle, Rückkopplung)
+    {
+        const double sr = 48000.0;
+        const float sets[][3] = { { 0.5f, 0.5f, 0.5f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 0.0f, 1.0f }, { 0.0f, 1.0f, 0.0f } };
+        for (int t = 1; t < (int) reg.size(); ++t)
+        {
+            float worst = 0.0f;
+            for (const auto& ps : sets)
+            {
+                Engine e;
+                auto grid = emptyGrid();
+                grid[0][0] = t;
+                e.prepare (sr, 256, grid);
+                EngineParams p;
+                p.numBands = 1;
+                p.bands[0].slots[0] = SlotParams { t, ps[0], ps[1], ps[2], 0.0f, 1.0f };
+                ProcessContext ctx;
+                ctx.isPlaying = true;
+                std::vector<float> l (256), r (256);
+                const int total = (int) (sr * 2.2), stop = (int) (sr * 0.5), check = (int) (sr * 1.7);
+                for (int start = 0; start < total; start += 256)
+                {
+                    for (int i = 0; i < 256; ++i)
+                        l[(size_t) i] = r[(size_t) i] = start + i < stop ? 0.5f * std::sin (kTwoPi * 220.0f * (float) (start + i) / (float) sr) : 0.0f;
+                    float* ch[2] = { l.data(), r.data() };
+                    e.process (ch, 2, 256, p, ctx);
+                    if (start >= check)
+                        for (int i = 0; i < 256; ++i)
+                            worst = std::max (worst, std::max (std::abs (l[(size_t) i]), std::abs (r[(size_t) i])));
+                }
+            }
+            CHECK (worst < 1.0e-5f, "%s: laeuft bei Stille weiter (%.1f dB)", reg[(size_t) t].name.c_str(), gainToDb (worst));
+        }
+    }
+
     if (failures == 0)
         std::printf ("Alle DSP-Tests bestanden.\n");
     else

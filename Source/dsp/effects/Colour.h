@@ -126,7 +126,7 @@ private:
 class Console : public Effect
 {
 public:
-    void reset() override { noise = Random (0xC0FFEEu); }
+    void reset() override { noise = Random (0xC0FFEEu); presence.prepare (sampleRate); }
     void process (float* const* ch, int numCh, int n, const EffectParams& p, const ProcessContext&) override
     {
         const float g = dbToGain (p.p1 * 18.0f);
@@ -143,11 +143,12 @@ public:
                 l += ct * r;
                 r += ct * l0;
             }
+            const float amt = presence.process (std::max (std::abs (l), std::abs (r)), 0);
             auto stage = [&] (float x)
             {
                 float u = x * g * 0.66f;
                 u = std::abs (u) < 1.0f ? u - u * u * u / 3.0f : sgn (u) * (2.0f / 3.0f);
-                return u * 1.5f * makeup + noiseGain * noise.bipolar();
+                return u * 1.5f * makeup + noiseGain * amt * noise.bipolar();
             };
             ch[0][i] = stage (l);
             if (numCh > 1) ch[1][i] = stage (r);
@@ -156,6 +157,7 @@ public:
 
 private:
     Random noise;
+    SignalPresence presence;
 };
 
 // ---------------------------------------------------------------------------------------------
